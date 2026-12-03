@@ -5,6 +5,7 @@ import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { BackHeader } from '@/components/back-header';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { ReviewCard } from '@/components/review-card';
 import { Screen } from '@/components/screen';
 import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
@@ -279,6 +280,8 @@ export default function OrderScreen() {
           {isSeller ? 'Al cliente se le devuelve el dinero.' : 'Te devolvemos el dinero por el mismo medio de pago.'}
         </ThemedText>
       ) : null}
+
+      {order.status === 'delivered' ? <ReviewCard orderId={order.id} canReview={!isSeller} /> : null}
 
       <View style={[styles.box, { borderColor: theme.border }]}>
         {order.order_items.map((item) => (
