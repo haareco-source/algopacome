@@ -8,6 +8,7 @@ import { CartBar } from '@/components/cart-bar';
 import { Icon } from '@/components/icon';
 import { OpenBadge } from '@/components/open-badge';
 import { ProductRow } from '@/components/product-row';
+import { ReportLink } from '@/components/report-link';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
@@ -207,6 +208,8 @@ export default function BusinessScreen() {
             })}
           </View>
         ) : null}
+
+        <ReportLink target="business" id={business.business_id} name={business.name} label="Denunciar este negocio" />
       </Screen>
     </View>
   );
