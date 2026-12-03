@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "218552657708",
+    "project_id": "algopacome-2d72d",
+    "storage_bucket": "algopacome-2d72d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:218552657708:android:efcb55e613f609f7196e89",
+        "android_client_info": {
+          "package_name": "ar.com.noadigital.algopacome"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDiEsgA_UP_KqKp5WWbpgWxNYS1-bMc0Ns"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
