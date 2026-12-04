@@ -289,7 +289,7 @@ export default function CartScreen() {
         <ThemedText type="small" themeColor="textSecondary">
           {paymentInfo?.simulated
             ? 'Mientras probamos la app el pago es simulado: el pedido se confirma sin cobrarte.'
-            : 'Al confirmar se abre Mercado Pago para pagar. Si el negocio no acepta el pedido, te devolvemos el dinero.'}
+            : 'Al confirmar ves el resumen y pagás con Mercado Pago. Si el negocio no acepta el pedido, te devolvemos el dinero.'}
         </ThemedText>
       ) : null}
 
