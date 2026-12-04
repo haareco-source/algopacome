@@ -325,7 +325,7 @@ async function payDebt(req: Request) {
 
 // Firma de los avisos (si se configuró MP_WEBHOOK_SECRET en el panel de Mercado Pago).
 async function validSignature(req: Request, dataId: string) {
-  const secret = Deno.env.get('MP_WEBHOOK_SECRET');
+  const secret = Deno.env.get('MP_WEBHOOK_SECRET')?.trim();
   if (!secret) return true;
   const parts = Object.fromEntries(
     (req.headers.get('x-signature') ?? '').split(',').map((part) => part.trim().split('=') as [string, string]),
@@ -341,7 +341,12 @@ async function validSignature(req: Request, dataId: string) {
   );
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(manifest)));
   const hex = Array.from(signature, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return hex === parts.v1;
+  if (hex !== parts.v1) {
+    // Diagnóstico sin exponer la clave: qué datos se usaron para armar la firma.
+    console.warn('firma no coincide', JSON.stringify({ manifest, recibida: parts.v1, largoClave: secret.length }));
+    return false;
+  }
+  return true;
 }
 
 async function sellerToken(mpUserId: string | undefined) {
@@ -357,7 +362,7 @@ async function sellerToken(mpUserId: string | undefined) {
 async function webhook(req: Request, url: URL) {
   const body = await req.json().catch(() => ({}));
   const type: string = body.type ?? url.searchParams.get('type') ?? url.searchParams.get('topic') ?? '';
-  const dataId = String(body.data?.id ?? url.searchParams.get('data.id') ?? url.searchParams.get('id') ?? '');
+  const dataId = String(url.searchParams.get('data.id') ?? body.data?.id ?? url.searchParams.get('id') ?? '');
   if (!dataId) return json({ ok: true });
   if (!(await validSignature(req, dataId))) return json({ error: 'firma inválida' }, 401);
 
