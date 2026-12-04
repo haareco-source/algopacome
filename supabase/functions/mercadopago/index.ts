@@ -130,6 +130,23 @@ async function oauthToken(body: Record<string, string>) {
   });
 }
 
+// Nombre que Mercado Pago muestra al pagar: el del negocio si lo cargó, si no el del titular.
+async function mpDisplayName(accessToken: string) {
+  try {
+    const me = await mp('/users/me', accessToken);
+    const brand = me.company?.brand_name?.trim();
+    const person = [me.first_name, me.last_name].filter(Boolean).join(' ').trim();
+    return brand || person || me.nickname || null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveDisplayName(mpUserId: string, accessToken: string) {
+  const name = await mpDisplayName(accessToken);
+  if (name) await db.from('seller_accounts').update({ mp_display_name: name }).eq('mp_user_id', mpUserId);
+}
+
 // ---------------------------------------------------------------- usuario de la app
 
 async function currentUser(req: Request) {
@@ -192,6 +209,7 @@ async function link(url: URL) {
       p_refresh_token: await encrypt(tokens.refresh_token),
       p_expires_in: tokens.expires_in,
     });
+    await saveDisplayName(String(tokens.user_id), tokens.access_token);
     return backToApp('vender/cobros?mp=ok');
   } catch (error) {
     console.error('vincular', error);
@@ -457,6 +475,22 @@ async function refreshTokens() {
   }
 }
 
+// Vendedores vinculados antes de guardar el nombre: se completa una vez por cuenta.
+async function fillDisplayNames() {
+  const { data: accounts } = await db
+    .from('seller_accounts')
+    .select('mp_user_id, access_token_encrypted')
+    .is('mp_display_name', null)
+    .limit(10);
+  for (const account of accounts ?? []) {
+    try {
+      await saveDisplayName(account.mp_user_id, await decrypt(account.access_token_encrypted));
+    } catch (error) {
+      console.error('nombre de Mercado Pago', account.mp_user_id, error);
+    }
+  }
+}
+
 function back(url: URL) {
   const target = url.searchParams.get('a') ?? '';
   // Solo rutas propias de la app.
@@ -485,6 +519,7 @@ Deno.serve(async (req) => {
         return await webhook(req, url);
       case 'procesar':
         await refreshTokens();
+        await fillDisplayNames();
         return json({ refunds: await processRefunds() });
       default:
         return json({ error: 'Ruta desconocida' }, 404);

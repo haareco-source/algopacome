@@ -27,13 +27,18 @@ export default function BillingScreen() {
   const params = useLocalSearchParams<{ mp?: string; plus?: string }>();
   const { refresh: refreshBusiness } = useMyBusiness();
   const [billing, setBilling] = useState<Billing | null>(null);
+  const [mpName, setMpName] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(params.mp ? (LINK_RESULTS[params.mp] ?? null) : null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'link' | 'plus' | 'cancel' | 'debt' | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.rpc('get_my_billing');
+    const [{ data }, nameResult] = await Promise.all([
+      supabase.rpc('get_my_billing'),
+      supabase.rpc('get_my_mp_name'),
+    ]);
     setBilling((data as Billing | null) ?? null);
+    setMpName((nameResult.data as string | null) ?? null);
   }, []);
 
   useFocusEffect(
@@ -126,6 +131,14 @@ export default function BillingScreen() {
           <ThemedText>
             Tu cuenta está vinculada. Lo que pagan tus clientes entra directo a tu cuenta de Mercado Pago, con la
             comisión de Algopacome ya descontada.
+          </ThemedText>
+        ) : null}
+        {billing.accepts_mercadopago ? (
+          <ThemedText type="small">
+            {mpName
+              ? `Cuando un cliente paga, Mercado Pago le muestra el nombre "${mpName}". `
+              : 'Cuando un cliente paga, Mercado Pago le muestra el nombre de tu cuenta. '}
+            Para que tus clientes confíen, cargá el nombre de tu negocio en tu cuenta de Mercado Pago.
           </ThemedText>
         ) : (
           <>

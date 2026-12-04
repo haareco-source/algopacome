@@ -30,17 +30,30 @@ import type { Order, OrderStatus } from '@/lib/types';
 import { useMyBusiness } from '@/providers/my-business';
 import { useSellerOrders } from '@/providers/seller-orders';
 
-type OrderData = { order: Order | null; business: BusinessProfile | null; customerName: string | null };
+type OrderData = {
+  order: Order | null;
+  business: BusinessProfile | null;
+  customerName: string | null;
+  holder: string | null;
+};
 
 async function loadOrder(id: string): Promise<OrderData> {
   await supabase.rpc('expire_overdue_orders');
   const { data: order } = await supabase.from('orders').select(ORDER_COLUMNS).eq('id', id).maybeSingle<Order>();
-  if (!order) return { order: null, business: null, customerName: null };
-  const [businessResult, customerResult] = await Promise.all([
+  if (!order) return { order: null, business: null, customerName: null, holder: null };
+  const [businessResult, customerResult, optionsResult] = await Promise.all([
     supabase.rpc('get_business_profile', { p_business_id: order.business_id }).maybeSingle<BusinessProfile>(),
     supabase.from('public_profiles').select('display_name').eq('id', order.customer_id).maybeSingle(),
+    order.status === 'awaiting_payment'
+      ? supabase.rpc('get_payment_options', { p_business_id: order.business_id })
+      : Promise.resolve({ data: null }),
   ]);
-  return { order, business: businessResult.data ?? null, customerName: customerResult.data?.display_name ?? null };
+  return {
+    order,
+    business: businessResult.data ?? null,
+    customerName: customerResult.data?.display_name ?? null,
+    holder: (optionsResult.data as { holder?: string | null } | null)?.holder ?? null,
+  };
 }
 
 // Detalle y seguimiento en vivo de un pedido. El cliente lo sigue; el vendedor lo avanza.
@@ -245,7 +258,15 @@ export default function OrderScreen() {
           <ThemedText type="defaultBold">a {business?.name ?? 'el negocio'}</ThemedText>
           <TrustRow sf="lock.shield" md="verified_user" text="El pago lo procesa Mercado Pago. Algopacome nunca ve los datos de tu tarjeta." />
           <TrustRow sf="arrow.uturn.backward.circle" md="undo" text="Si el negocio no acepta tu pedido, te devolvemos todo automáticamente." />
-          <TrustRow sf="person.text.rectangle" md="badge" text="En Mercado Pago vas a ver el nombre del titular de la cuenta que cobra para este negocio." />
+          <TrustRow
+            sf="person.text.rectangle"
+            md="badge"
+            text={
+              data.holder
+                ? `En Mercado Pago vas a ver el nombre "${data.holder}": es la cuenta que cobra para ${business?.name ?? 'este negocio'}.`
+                : 'En Mercado Pago vas a ver el nombre del titular de la cuenta que cobra para este negocio.'
+            }
+          />
           <ThemedText type="small" themeColor="textSecondary">
             Si no pagás en 30 minutos, el pedido se cancela solo.
           </ThemedText>
