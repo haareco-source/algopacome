@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 
 import { BackHeader } from '@/components/back-header';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { ReviewCard } from '@/components/review-card';
 import { Screen } from '@/components/screen';
 import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
@@ -29,23 +30,36 @@ import type { Order, OrderStatus } from '@/lib/types';
 import { useMyBusiness } from '@/providers/my-business';
 import { useSellerOrders } from '@/providers/seller-orders';
 
-type OrderData = { order: Order | null; business: BusinessProfile | null; customerName: string | null };
+type OrderData = {
+  order: Order | null;
+  business: BusinessProfile | null;
+  customerName: string | null;
+  holder: string | null;
+};
 
 async function loadOrder(id: string): Promise<OrderData> {
   await supabase.rpc('expire_overdue_orders');
   const { data: order } = await supabase.from('orders').select(ORDER_COLUMNS).eq('id', id).maybeSingle<Order>();
-  if (!order) return { order: null, business: null, customerName: null };
-  const [businessResult, customerResult] = await Promise.all([
+  if (!order) return { order: null, business: null, customerName: null, holder: null };
+  const [businessResult, customerResult, optionsResult] = await Promise.all([
     supabase.rpc('get_business_profile', { p_business_id: order.business_id }).maybeSingle<BusinessProfile>(),
     supabase.from('public_profiles').select('display_name').eq('id', order.customer_id).maybeSingle(),
+    order.status === 'awaiting_payment'
+      ? supabase.rpc('get_payment_options', { p_business_id: order.business_id })
+      : Promise.resolve({ data: null }),
   ]);
-  return { order, business: businessResult.data ?? null, customerName: customerResult.data?.display_name ?? null };
+  return {
+    order,
+    business: businessResult.data ?? null,
+    customerName: customerResult.data?.display_name ?? null,
+    holder: (optionsResult.data as { holder?: string | null } | null)?.holder ?? null,
+  };
 }
 
 // Detalle y seguimiento en vivo de un pedido. El cliente lo sigue; el vendedor lo avanza.
 export default function OrderScreen() {
   const theme = useTheme();
-  const { id, pagar } = useLocalSearchParams<{ id: string; pagar?: string }>();
+  const { id } = useLocalSearchParams<{ id: string; pagar?: string }>();
   const { business: myBusiness } = useMyBusiness();
   const { refresh: refreshSellerOrders } = useSellerOrders();
   const [data, setData] = useState<OrderData | undefined>(undefined);
@@ -53,8 +67,6 @@ export default function OrderScreen() {
   const [pending, setPending] = useState<OrderStatus | null>(null);
 
   const [isPaying, setIsPaying] = useState(false);
-  // Al venir del carrito con Mercado Pago, la pantalla de pago se abre sola una vez.
-  const autoPay = useRef(pagar === '1');
 
   const reload = useCallback(async () => setData(await loadOrder(id)), [id]);
 
@@ -70,13 +82,6 @@ export default function OrderScreen() {
     }
     await reload();
   }, [id, reload]);
-
-  useEffect(() => {
-    if (autoPay.current && data?.order?.status === 'awaiting_payment') {
-      autoPay.current = false;
-      pay();
-    }
-  }, [data, pay]);
 
   useEffect(() => {
     let active = true;
@@ -235,13 +240,35 @@ export default function OrderScreen() {
         </View>
       ) : null}
 
-      {order.status === 'awaiting_payment' ? (
+      {order.status === 'awaiting_payment' && isSeller ? (
         <View style={[styles.notice, { backgroundColor: theme.primarySoft }]}>
           <Icon sf="creditcard" md="credit_card" size={22} color={theme.primary} />
           <ThemedText type="small" style={styles.flex}>
-            {isSeller
-              ? 'El cliente todavía no pagó. Te avisamos cuando se acredite.'
-              : 'Tu pedido le llega al negocio cuando se acredita el pago. Si no pagás en 30 minutos, se cancela solo.'}
+            El cliente todavía no pagó. Te avisamos cuando se acredite.
+          </ThemedText>
+        </View>
+      ) : null}
+
+      {order.status === 'awaiting_payment' && !isSeller ? (
+        <View style={[styles.payCard, { borderColor: theme.accent }]}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Vas a pagar
+          </ThemedText>
+          <ThemedText type="subtitle">{formatPrice(order.total)}</ThemedText>
+          <ThemedText type="defaultBold">a {business?.name ?? 'el negocio'}</ThemedText>
+          <TrustRow sf="lock.shield" md="verified_user" text="El pago lo procesa Mercado Pago. Algopacome nunca ve los datos de tu tarjeta." />
+          <TrustRow sf="arrow.uturn.backward.circle" md="undo" text="Si el negocio no acepta tu pedido, te devolvemos todo automáticamente." />
+          <TrustRow
+            sf="person.text.rectangle"
+            md="badge"
+            text={
+              data.holder
+                ? `En Mercado Pago vas a ver el nombre "${data.holder}": es la cuenta que cobra para ${business?.name ?? 'este negocio'}.`
+                : 'En Mercado Pago vas a ver el nombre del titular de la cuenta que cobra para este negocio.'
+            }
+          />
+          <ThemedText type="small" themeColor="textSecondary">
+            Si no pagás en 30 minutos, el pedido se cancela solo.
           </ThemedText>
         </View>
       ) : null}
@@ -279,6 +306,8 @@ export default function OrderScreen() {
           {isSeller ? 'Al cliente se le devuelve el dinero.' : 'Te devolvemos el dinero por el mismo medio de pago.'}
         </ThemedText>
       ) : null}
+
+      {order.status === 'delivered' ? <ReviewCard orderId={order.id} canReview={!isSeller} /> : null}
 
       <View style={[styles.box, { borderColor: theme.border }]}>
         {order.order_items.map((item) => (
@@ -341,6 +370,18 @@ export default function OrderScreen() {
   );
 }
 
+function TrustRow({ sf, md, text }: { sf: ComponentProps<typeof Icon>['sf']; md: ComponentProps<typeof Icon>['md']; text: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.trustRow}>
+      <Icon sf={sf} md={md} size={20} color={theme.accent} />
+      <ThemedText type="small" style={styles.flex}>
+        {text}
+      </ThemedText>
+    </View>
+  );
+}
+
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
     <View style={styles.row}>
@@ -353,6 +394,17 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 }
 
 const styles = StyleSheet.create({
+  payCard: {
+    borderWidth: 2,
+    borderRadius: Radius.card,
+    padding: Spacing.four,
+    gap: Spacing.two,
+  },
+  trustRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
   flex: {
     flex: 1,
   },

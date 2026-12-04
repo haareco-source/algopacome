@@ -15,6 +15,12 @@ import { isValidEmail, LOGIN_METHOD } from '@/lib/login-method';
 import { normalizeArgentinePhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 
+const REVIEW_EMAIL = process.env.EXPO_PUBLIC_REVIEW_EMAIL?.trim().toLowerCase();
+
+function isReviewEmail(value: string) {
+  return !!REVIEW_EMAIL && value.trim().toLowerCase() === REVIEW_EMAIL;
+}
+
 export default function SignInScreen() {
   const theme = useTheme();
   const { height } = useWindowDimensions();
@@ -22,6 +28,7 @@ export default function SignInScreen() {
   // Sin Google (Expo Go o web) el formulario se muestra de entrada.
   const [showCodeForm, setShowCodeForm] = useState(!isGoogleSignInAvailable);
   const [input, setInput] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -53,6 +60,10 @@ export default function SignInScreen() {
         setError('Revisá el email.');
         return;
       }
+      if (isReviewEmail(email)) {
+        await signInForReview(email);
+        return;
+      }
       await requestCode({ email }, { email });
       return;
     }
@@ -63,6 +74,19 @@ export default function SignInScreen() {
       return;
     }
     await requestCode({ phone }, { phone });
+  }
+
+  // Solo para la cuenta de revisión de Google Play, que no puede recibir el código por email.
+  async function signInForReview(email: string) {
+    if (!password) {
+      setError('Ingresá la contraseña.');
+      return;
+    }
+    setError(null);
+    setIsSending(true);
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+    setIsSending(false);
+    if (signInError) setError('Email o contraseña incorrectos.');
   }
 
   async function requestCode(credentials: { email: string } | { phone: string }, params: Record<string, string>) {
@@ -126,7 +150,7 @@ export default function SignInScreen() {
               value={input}
               onChangeText={setInput}
               onSubmitEditing={sendCode}
-              error={error}
+              error={isReviewEmail(input) ? null : error}
             />
           ) : (
             <TextField
@@ -141,7 +165,22 @@ export default function SignInScreen() {
               error={error}
             />
           )}
-          <Button title="Enviarme el código" onPress={sendCode} loading={isSending} />
+          {isEmail && isReviewEmail(input) ? (
+            <TextField
+              label="Contraseña"
+              secureTextEntry
+              autoCapitalize="none"
+              value={password}
+              onChangeText={setPassword}
+              onSubmitEditing={sendCode}
+              error={error}
+            />
+          ) : null}
+          <Button
+            title={isEmail && isReviewEmail(input) ? 'Ingresar' : 'Enviarme el código'}
+            onPress={sendCode}
+            loading={isSending}
+          />
         </>
       ) : (
         <Button

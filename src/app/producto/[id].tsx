@@ -8,6 +8,7 @@ import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { OpenBadge } from '@/components/open-badge';
 import { QuantityStepper } from '@/components/quantity-stepper';
+import { ReportLink } from '@/components/report-link';
 import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
@@ -169,6 +170,8 @@ export default function ProductDetailScreen() {
           <Icon sf="chevron.right" md="chevron_right" size={20} color={theme.textSecondary} />
         </Pressable>
       ) : null}
+
+      <ReportLink target="product" id={product.id} name={product.name} label="Denunciar este producto" />
     </Screen>
   );
 }

@@ -66,6 +66,7 @@ function RootNavigator() {
           <Stack.Screen name="producto/[id]" />
           <Stack.Screen name="carrito" />
           <Stack.Screen name="pedido/[id]" />
+          <Stack.Screen name="denunciar" />
         </Stack.Protected>
       </Stack>
       <AnimatedSplashOverlay />

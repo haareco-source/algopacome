@@ -8,6 +8,8 @@ import { CartBar } from '@/components/cart-bar';
 import { Icon } from '@/components/icon';
 import { OpenBadge } from '@/components/open-badge';
 import { ProductRow } from '@/components/product-row';
+import { ReportLink } from '@/components/report-link';
+import { Stars } from '@/components/review-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
@@ -21,6 +23,8 @@ import type { BusinessHour, Product } from '@/lib/types';
 
 type MenuProduct = Pick<Product, 'id' | 'name' | 'description' | 'price' | 'sale_unit' | 'photo_path' | 'category_id' | 'is_available'>;
 
+type BusinessReview = { id: string; stars: number; comment: string | null; seller_reply: string | null; created_at: string };
+
 // Perfil público del negocio: portada, datos, horarios, entrega y menú.
 export default function BusinessScreen() {
   const theme = useTheme();
@@ -30,6 +34,7 @@ export default function BusinessScreen() {
   const [business, setBusiness] = useState<BusinessProfile | null | undefined>(undefined);
   const [products, setProducts] = useState<MenuProduct[]>([]);
   const [hours, setHours] = useState<BusinessHour[]>([]);
+  const [reviews, setReviews] = useState<BusinessReview[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -42,11 +47,19 @@ export default function BusinessScreen() {
         .eq('status', 'active')
         .order('score', { ascending: false }),
       supabase.from('business_hours').select('weekday, opens_at, closes_at').eq('business_id', id),
-    ]).then(([businessResult, productsResult, hoursResult]) => {
+      supabase
+        .from('reviews')
+        .select('id, stars, comment, seller_reply, created_at')
+        .eq('business_id', id)
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(10),
+    ]).then(([businessResult, productsResult, hoursResult, reviewsResult]) => {
       if (!active) return;
       setBusiness(businessResult.data ?? null);
       setProducts(productsResult.data ?? []);
       setHours(hoursResult.data ?? []);
+      setReviews(reviewsResult.data ?? []);
     });
     return () => {
       active = false;
@@ -189,6 +202,24 @@ export default function BusinessScreen() {
           ))
         )}
 
+        {reviews.length > 0 ? (
+          <View style={styles.section}>
+            <ThemedText type="heading">Reseñas</ThemedText>
+            {reviews.map((review) => (
+              <View key={review.id} style={[styles.review, { borderColor: theme.border }]}>
+                <Stars value={review.stars} />
+                {review.comment ? <ThemedText>{review.comment}</ThemedText> : null}
+                {review.seller_reply ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Respuesta del negocio: {review.seller_reply}
+                  </ThemedText>
+                ) : null}
+                <ReportLink target="review" id={review.id} label="Denunciar reseña" />
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         {hours.length > 0 ? (
           <View style={styles.section}>
             <ThemedText type="heading">Horarios</ThemedText>
@@ -207,6 +238,8 @@ export default function BusinessScreen() {
             })}
           </View>
         ) : null}
+
+        <ReportLink target="business" id={business.business_id} name={business.name} label="Denunciar este negocio" />
       </Screen>
     </View>
   );
@@ -264,6 +297,11 @@ function ActionChip({ sf, md, label, onPress }: IconName & { label: string; onPr
 }
 
 const styles = StyleSheet.create({
+  review: {
+    borderBottomWidth: 1,
+    paddingBottom: Spacing.two,
+    gap: Spacing.one,
+  },
   flex: {
     flex: 1,
   },

@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { confirmAction } from '@/lib/confirm';
+import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/auth';
 import { useMyBusiness } from '@/providers/my-business';
 
@@ -21,6 +23,23 @@ export default function ProfileScreen() {
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase())
     .join('');
+
+  const deleteAccount = () =>
+    confirmAction(
+      '¿Borrar tu cuenta?',
+      'Se borran tus datos personales y, si vendés, tu negocio deja de verse. No se puede deshacer.',
+      'Borrar cuenta',
+      async () => {
+        const { error } = await supabase.rpc('delete_my_account');
+        if (error) {
+          const message = error.message || 'No pudimos borrar tu cuenta. Probá de nuevo.';
+          if (Platform.OS === 'web') window.alert(message);
+          else Alert.alert('No se pudo borrar', message);
+          return;
+        }
+        await signOut().catch(() => undefined);
+      },
+    );
 
   return (
     <Screen
@@ -49,7 +68,8 @@ export default function ProfileScreen() {
           onPress={() => router.push(business ? '/vender' : '/vender/alta')}
         />
         <MenuRow sf="checkmark.shield" md="verified_user" title="Reglas de convivencia" onPress={() => router.push('/reglas')} />
-        <MenuRow sf="rectangle.portrait.and.arrow.right" md="logout" title="Cerrar sesión" danger onPress={signOut} last />
+        <MenuRow sf="rectangle.portrait.and.arrow.right" md="logout" title="Cerrar sesión" danger onPress={signOut} />
+        <MenuRow sf="trash" md="delete" title="Borrar mi cuenta" danger onPress={deleteAccount} last />
       </View>
     </Screen>
   );
